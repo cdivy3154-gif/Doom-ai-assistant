@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DOOM AI Assistant</title>
+    <meta name="description" content="DOOM - The Most Secure Personal AI Assistant">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;900&family=Rajdhani:wght@300;400;500;600;700&family=Share+Tech+Mono&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+    <!-- Scanline overlay -->
+    <div class="scanline-overlay"></div>
+
+    <!-- Animated background grid -->
+    <div class="grid-bg"></div>
+
+    <!-- Floating particles canvas -->
+    <canvas id="particleCanvas"></canvas>
+
+    <!-- Top HUD Bar -->
+    <header class="hud-bar top-bar" id="topBar">
+        <div class="hud-bar-left">
+            <div class="doom-logo">
+                <span class="logo-bracket">[</span>
+                <span class="logo-text">DOOM</span>
+                <span class="logo-bracket">]</span>
+            </div>
+            <div class="status-indicator" id="statusIndicator">
+                <span class="status-dot"></span>
+                <span class="status-text">SYSTEMS ONLINE</span>
+            </div>
+        </div>
+        <div class="hud-bar-center">
+            <div class="datetime" id="datetime"></div>
+        </div>
+        <div class="hud-bar-right">
+            <div class="privacy-toggle" id="privacyToggle" title="Privacy Mode">
+                <div class="toggle-track">
+                    <div class="toggle-thumb"></div>
+                </div>
+                <span class="toggle-label">PRIVACY</span>
+            </div>
+            <button class="hud-btn" id="clearHistoryBtn" title="Clear Memory">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="3 6 5 6 21 6"></polyline>
+                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-content">
+        <!-- Left HUD Panel (draggable) -->
+        <div class="hud-panel left-panel draggable" id="leftPanel">
+            <div class="panel-header drag-handle">
+                <span class="panel-title">SYSTEM STATUS</span>
+                <span class="panel-minimize" data-panel="leftPanel">—</span>
+            </div>
+            <div class="panel-content">
+                <div class="stat-item">
+                    <span class="stat-label">API STATUS</span>
+                    <span class="stat-value" id="apiStatus">CHECKING...</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-label">PRIVACY</span>
+                    <span class="stat-value" id="privacyStatus">OFF</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-label">MESSAGES</span>
+                    <span class="stat-value" id="messageCount">0</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-label">SECURITY</span>
+                    <span class="stat-value secure">MAXIMUM</span>
+                </div>
+                <div class="mini-visualizer" id="miniVisualizer"></div>
+            </div>
+        </div>
+
+        <!-- Center: Voice Orb & Waveform -->
+        <div class="center-area">
+            <!-- Rotating HUD Rings -->
+            <div class="hud-rings" id="hudRings">
+                <div class="ring ring-1"></div>
+                <div class="ring ring-2"></div>
+                <div class="ring ring-3"></div>
+                <div class="ring ring-4"></div>
+            </div>
+
+            <!-- Voice Orb -->
+            <div class="voice-orb-container" id="voiceOrbContainer">
+                <div class="voice-orb" id="voiceOrb">
+                    <canvas id="orbCanvas" width="200" height="200"></canvas>
+                    <div class="orb-glow"></div>
+                </div>
+                <div class="orb-status" id="orbStatus">READY</div>
+            </div>
+
+            <!-- Waveform Canvas -->
+            <canvas id="waveformCanvas" class="waveform-canvas"></canvas>
+
+            <!-- Mic Button -->
+            <button class="mic-button" id="micButton" title="Hold to speak">
+                <div class="mic-icon">
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                        <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                        <line x1="12" y1="19" x2="12" y2="23"></line>
+                        <line x1="8" y1="23" x2="16" y2="23"></line>
+                    </svg>
+                </div>
+                <div class="mic-ripple"></div>
+                <div class="mic-ripple mic-ripple-2"></div>
+            </button>
+            <div class="mic-hint" id="micHint">HOLD SPACE OR CLICK TO SPEAK</div>
+
+            <!-- Text input fallback -->
+            <div class="text-input-area">
+                <div class="input-wrapper">
+                    <input type="text" id="textInput" class="text-input" placeholder="Type a message..."
+                        autocomplete="off">
+                    <button class="send-btn" id="sendBtn" title="Send message">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2">
+                            <line x1="22" y1="2" x2="11" y2="13"></line>
+                            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Panel: Chat Transcript (draggable) -->
+        <div class="hud-panel right-panel draggable" id="rightPanel">
+            <div class="panel-header drag-handle">
+                <span class="panel-title">COMMUNICATION LOG</span>
+                <span class="panel-minimize" data-panel="rightPanel">—</span>
+            </div>
+            <div class="panel-content">
+                <div class="chat-container" id="chatContainer">
+                    <div class="chat-message system-message">
+                        <div class="message-header">
+                            <span class="msg-sender">DOOM</span>
+                            <span class="msg-time" id="bootTime"></span>
+                        </div>
+                        <div class="message-body">
+                            <span class="typing-text"
+                                data-text="All systems operational. I am DOOM, your personal AI assistant. How may I assist you, Sir?"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Bottom HUD Bar -->
+    <footer class="hud-bar bottom-bar">
+        <div class="hud-bar-left">
+            <span class="footer-text">DOOM AI ASSISTANT v1.0</span>
+        </div>
+        <div class="hud-bar-center">
+            <div class="audio-level" id="audioLevel">
+                <div class="level-bar"></div>
+                <div class="level-bar"></div>
+                <div class="level-bar"></div>
+                <div class="level-bar"></div>
+                <div class="level-bar"></div>
+                <div class="level-bar"></div>
+                <div class="level-bar"></div>
+                <div class="level-bar"></div>
+                <div class="level-bar"></div>
+                <div class="level-bar"></div>
+                <div class="level-bar"></div>
+                <div class="level-bar"></div>
+            </div>
+        </div>
+        <div class="hud-bar-right">
+            <span class="footer-text" id="securityLevel">SECURITY: ████████████ MAX</span>
+        </div>
+    </footer>
+
+    <!-- Notification Toast -->
+    <div class="toast-container" id="toastContainer"></div>
+
+    <!-- Privacy Mode Overlay -->
+    <div class="privacy-overlay" id="privacyOverlay">
+        <div class="privacy-shield">
+            <svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+            </svg>
+            <span>PRIVACY MODE ACTIVE</span>
+            <span class="privacy-sub">All external connections blocked</span>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+
+</html>
