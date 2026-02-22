@@ -5,6 +5,7 @@ Binds to localhost only for maximum security.
 """
 
 import os
+import io
 import logging
 import tempfile
 from flask import Flask, request, jsonify, send_from_directory
@@ -13,6 +14,19 @@ from config import Config
 from sanitizer import InputSanitizer
 from sarvam_client import SarvamClient
 from openrouter_client import OpenRouterClient
+
+# Try to import pydub for audio conversion (WebM → WAV)
+try:
+    from pydub import AudioSegment
+    # Use ffmpeg bundled with imageio-ffmpeg if system ffmpeg not found
+    try:
+        import imageio_ffmpeg
+        AudioSegment.converter = imageio_ffmpeg.get_ffmpeg_exe()
+    except ImportError:
+        pass
+    HAS_PYDUB = True
+except ImportError:
+    HAS_PYDUB = False
 
 # Configure logging
 logging.basicConfig(
@@ -32,6 +46,34 @@ openrouter = OpenRouterClient()
 
 # Privacy mode state
 privacy_mode = False
+
+
+def convert_audio_to_wav(audio_data: bytes, filename: str) -> tuple:
+    """Convert audio to WAV format for Sarvam STT compatibility."""
+    if filename.lower().endswith('.wav'):
+        return audio_data, "audio.wav"
+
+    if not HAS_PYDUB:
+        logger.warning("pydub not available, sending raw audio to STT")
+        return audio_data, filename
+
+    try:
+        ext = filename.rsplit('.', 1)[-1].lower() if '.' in filename else 'webm'
+        format_map = {
+            'webm': 'webm', 'ogg': 'ogg', 'mp3': 'mp3',
+            'mp4': 'mp4', 'm4a': 'mp4', 'flac': 'flac',
+        }
+        fmt = format_map.get(ext, 'webm')
+
+        audio = AudioSegment.from_file(io.BytesIO(audio_data), format=fmt)
+        wav_buffer = io.BytesIO()
+        audio.export(wav_buffer, format="wav")
+        wav_data = wav_buffer.getvalue()
+        logger.info("Converted %s to WAV: %d -> %d bytes", fmt, len(audio_data), len(wav_data))
+        return wav_data, "audio.wav"
+    except Exception as e:
+        logger.error("Audio conversion failed: %s. Sending raw audio.", str(e))
+        return audio_data, filename
 
 
 @app.route("/")
@@ -58,41 +100,35 @@ def health_check():
 def chat():
     """
     Main voice-to-voice chat endpoint.
-    Accepts audio file, returns AI response with TTS audio.
-
-    Pipeline: Audio → STT → Sanitize → LLM → TTS → Response
+    Pipeline: Audio → Convert → STT → Sanitize → LLM → TTS → Response
     """
     global privacy_mode
 
-    # Check privacy mode
     if privacy_mode:
         return jsonify({
             "success": False,
-            "error": "Privacy Mode is active. External API calls are disabled. "
-                     "Disable Privacy Mode to use voice features.",
+            "error": "Privacy Mode is active. Disable it to use voice features.",
             "privacy_mode": True,
         }), 403
 
-    # Check for audio file
     if "audio" not in request.files:
-        return jsonify({
-            "success": False,
-            "error": "No audio file provided",
-        }), 400
+        return jsonify({"success": False, "error": "No audio file provided"}), 400
 
     audio_file = request.files["audio"]
     audio_data = audio_file.read()
 
     if len(audio_data) == 0:
-        return jsonify({
-            "success": False,
-            "error": "Empty audio file",
-        }), 400
+        return jsonify({"success": False, "error": "Empty audio file"}), 400
 
-    logger.info("Received audio: %d bytes", len(audio_data))
+    logger.info("Received audio: %d bytes, filename: %s", len(audio_data), audio_file.filename)
 
-    # Step 1: Speech-to-Text
-    stt_result = sarvam.speech_to_text(audio_data, audio_file.filename or "audio.wav")
+    # Step 1: Convert audio to WAV (browsers record WebM)
+    wav_data, wav_filename = convert_audio_to_wav(
+        audio_data, audio_file.filename or "recording.webm"
+    )
+
+    # Step 2: Speech-to-Text
+    stt_result = sarvam.speech_to_text(wav_data, wav_filename)
     if not stt_result["success"]:
         return jsonify({
             "success": False,
@@ -110,18 +146,15 @@ def chat():
 
     logger.info("Transcribed: %s", user_text[:100])
 
-    # Step 2: Sanitize input
+    # Step 3: Sanitize input
     sanitize_result = sanitizer.sanitize(user_text)
     cleaned_text = sanitize_result["cleaned_text"]
     warnings = sanitize_result["warnings"]
 
     if sanitize_result["redacted_count"] > 0:
-        logger.info(
-            "Sanitized %d sensitive items from input",
-            sanitize_result["redacted_count"],
-        )
+        logger.info("Sanitized %d sensitive items", sanitize_result["redacted_count"])
 
-    # Step 3: LLM Processing
+    # Step 4: LLM Processing
     llm_result = openrouter.chat(cleaned_text)
     if not llm_result["success"]:
         return jsonify({
@@ -134,10 +167,10 @@ def chat():
     ai_response = llm_result["response"]
     logger.info("AI response: %s", ai_response[:100])
 
-    # Step 4: Text-to-Speech
+    # Step 5: Text-to-Speech
     tts_result = sarvam.text_to_speech(ai_response)
     if not tts_result["success"]:
-        # Still return the text response even if TTS fails
+        # Still return text response even if TTS fails
         return jsonify({
             "success": True,
             "user_text": user_text,
@@ -158,10 +191,7 @@ def chat():
 
 @app.route("/api/text-chat", methods=["POST"])
 def text_chat():
-    """
-    Text-only chat endpoint (fallback / typing mode).
-    Accepts JSON with 'message', returns AI response with optional TTS.
-    """
+    """Text-only chat endpoint (typing mode)."""
     global privacy_mode
 
     if privacy_mode:
@@ -194,7 +224,7 @@ def text_chat():
 
     ai_response = llm_result["response"]
 
-    # TTS
+    # TTS (non-blocking — still return text if TTS fails)
     tts_result = sarvam.text_to_speech(ai_response)
 
     return jsonify({
@@ -244,8 +274,14 @@ if __name__ == "__main__":
         )
         logger.warning("The server will start but API calls will fail.")
 
+    if HAS_PYDUB:
+        logger.info("Audio conversion: pydub loaded (WebM → WAV)")
+    else:
+        logger.warning("pydub not found — voice may not work with some browsers")
+
     logger.info("=" * 50)
     logger.info("  DOOM AI ASSISTANT — Online")
+    logger.info("  Model: %s", Config.OPENROUTER_MODEL)
     logger.info("  Binding to %s:%s (localhost only)", Config.HOST, Config.PORT)
     logger.info("  Privacy Mode: %s", "ON" if privacy_mode else "OFF")
     logger.info("=" * 50)

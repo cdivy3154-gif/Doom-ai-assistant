@@ -3,6 +3,7 @@ Doom AI Assistant - Sarvam AI Client
 Handles Speech-to-Text (STT) and Text-to-Speech (TTS) via Sarvam AI APIs.
 """
 
+import re
 import base64
 import logging
 import requests
@@ -67,19 +68,42 @@ class SarvamClient:
                 "error": f"Speech-to-text failed: {str(e)}",
             }
 
+    @staticmethod
+    def _clean_for_tts(text: str) -> str:
+        """Clean text for TTS — remove markdown, special chars, and truncate."""
+        # Remove markdown formatting
+        text = re.sub(r'[*_~`#>]', '', text)
+        # Remove URLs
+        text = re.sub(r'https?://\S+', '', text)
+        # Remove code blocks
+        text = re.sub(r'```[\s\S]*?```', '', text)
+        # Remove excessive whitespace
+        text = re.sub(r'\s+', ' ', text).strip()
+        # Sarvam TTS has a character limit per chunk (~500 chars)
+        if len(text) > 480:
+            # Cut at last sentence boundary within limit
+            truncated = text[:480]
+            last_period = truncated.rfind('.')
+            if last_period > 200:
+                text = truncated[:last_period + 1]
+            else:
+                text = truncated + '...'
+        return text
+
     def text_to_speech(self, text: str) -> dict:
         """
         Convert text to speech audio using Sarvam TTS API.
-
-        Args:
-            text: The text to convert to speech
-
-        Returns:
-            dict with 'audio_base64' containing base64-encoded audio
         """
         try:
+            # Clean text for TTS compatibility
+            clean_text = self._clean_for_tts(text)
+            if not clean_text:
+                return {"success": False, "audio_base64": "", "error": "No text to speak"}
+
+            logger.info("TTS input: %d chars -> %d chars cleaned", len(text), len(clean_text))
+
             payload = {
-                "inputs": [text],
+                "inputs": [clean_text],
                 "target_language_code": Config.SARVAM_LANGUAGE,
                 "model": Config.SARVAM_TTS_MODEL,
                 "speaker": Config.SARVAM_TTS_SPEAKER,
@@ -97,6 +121,10 @@ class SarvamClient:
                 json=payload,
                 timeout=30,
             )
+
+            # Log the actual error body for debugging
+            if response.status_code != 200:
+                logger.error("TTS API %d: %s", response.status_code, response.text[:300])
             response.raise_for_status()
             result = response.json()
 

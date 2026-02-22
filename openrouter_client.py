@@ -8,6 +8,7 @@ import time
 import logging
 import requests
 from config import Config
+from realtime_tools import build_realtime_context
 
 logger = logging.getLogger("doom.openrouter")
 
@@ -55,6 +56,7 @@ class OpenRouterClient:
         Send a message and get AI response with conversation memory.
         Automatically falls back to alternative models on rate limits (429)
         or model errors (404).
+        Injects real-time data (weather, news, time, search) when detected.
         """
         # Add user message to history
         self.conversation_history.append({
@@ -69,7 +71,18 @@ class OpenRouterClient:
             ]
 
         # Build messages array with system prompt
-        messages = [self.system_message] + self.conversation_history
+        messages = [self.system_message]
+
+        # Inject real-time context if the user is asking for live data
+        if Config.REALTIME_ENABLED:
+            realtime_ctx = build_realtime_context(user_message)
+            if realtime_ctx:
+                messages.append({
+                    "role": "system",
+                    "content": realtime_ctx,
+                })
+
+        messages += self.conversation_history
 
         # Try primary model first, then fallbacks
         models_to_try = [self.model] + self.fallback_models
