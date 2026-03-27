@@ -10,7 +10,7 @@
   <img src="https://img.shields.io/badge/Flask-Server-black?logo=flask" alt="Flask">
   <img src="https://img.shields.io/badge/AI-OpenRouter-purple" alt="OpenRouter">
   <img src="https://img.shields.io/badge/Voice-Sarvam_AI-green" alt="Sarvam AI">
-  <img src="https://img.shields.io/badge/License-MIT-yellow" alt="License">
+  
 </p>
 
 ---
@@ -220,5 +220,5 @@ Contributions are welcome! Feel free to:
 ---
 
 <p align="center">
-  <em>Built with 🔥 by the DOOM team</em>
+  <em>Built with 🔥 by the Divy chauhan</em>
 </p>
